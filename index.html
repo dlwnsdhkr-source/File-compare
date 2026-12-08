@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>USB · PikPak 품번 자동 스캔 & 중복 방지 매니저</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+    }
+    .code-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      letter-spacing: 0.03em;
+    }
+    @keyframes slideInToast {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter {
+      animation: slideInToast 0.2s ease-out forwards;
+    }
+    .drop-active {
+      border-color: #4f46e5 !important;
+      background-color: rgba(79, 70, 229, 0.08) !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="hard-drive" class="w-4 h-4"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">USB · PikPak 품번 자동 중복 매니저</h1>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btnExportOpen" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">백업</span>
+        </button>
+        <button id="btnRestoreOpen" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+          <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">복원</span>
+        </button>
+        <button id="btnThemeToggle" type="button" aria-label="테마 전환" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+          <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Summary KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <button type="button" data-quick-filter="all" class="text-left bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm hover:border-indigo-400 transition">
+        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <span>전체 고유 품번</span>
+          <i data-lucide="layers" class="w-4 h-4 text-indigo-500"></i>
+        </div>
+        <div id="statUnique" class="mt-1.5 text-2xl font-bold tracking-tight">0</div>
+        <div id="statRawFiles" class="text-[11px] text-slate-400 mt-0.5">총 0개 파일 스캔됨</div>
+      </button>
+
+      <button type="button" data-quick-filter="both" class="text-left bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm hover:border-rose-400 transition">
+        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <span>USB · PikPak 중복</span>
+          <i data-lucide="shield-alert" class="w-4 h-4 text-rose-500"></i>
+        </div>
+        <div id="statBoth" class="mt-1.5 text-2xl font-bold tracking-tight text-rose-600 dark:text-rose-400">0</div>
+        <div class="text-[11px] text-rose-500/80 mt-0.5">이미 USB에 있어 재다운 불필요</div>
+      </button>
+
+      <button type="button" data-quick-filter="pikpak_only" class="text-left bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm hover:border-emerald-400 transition">
+        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <span>PikPak에만 있음 (신규)</span>
+          <i data-lucide="cloud-download" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div id="statPikpakOnly" class="mt-1.5 text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">0</div>
+        <div class="text-[11px] text-emerald-600/80 dark:text-emerald-400/80 mt-0.5">USB에 없는 다운로드 대상</div>
+      </button>
+
+      <button type="button" data-quick-filter="usb_only" class="text-left bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm hover:border-sky-400 transition">
+        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <span>USB에만 있음</span>
+          <i data-lucide="usb" class="w-4 h-4 text-sky-500"></i>
+        </div>
+        <div id="statUsbOnly" class="mt-1.5 text-2xl font-bold tracking-tight text-sky-600 dark:text-sky-400">0</div>
+        <div id="statInternalDup" class="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">내부 중복 0건</div>
+      </button>
+    </section>
+
+    <!-- Two Auto-Scan Sources Side-by-Side -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <!-- Source 1: USB / Local Drive Folder Auto-Scanner -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col justify-between space-y-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-lg bg-sky-100 dark:bg-sky-950 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                <i data-lucide="usb" class="w-4 h-4"></i>
+              </span>
+              <div>
+                <h2 class="text-sm font-bold">1. USB / 외장하드 자동 스캔</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">폴더를 선택하면 하위 폴더 영상까지 읽어 품번을 자동 추출합니다.</p>
+              </div>
+            </div>
+            <span id="usbCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 shrink-0">0개 파일</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <label for="usbLabelInput" class="text-xs font-medium text-slate-500 shrink-0">드라이브 이름</label>
+            <input id="usbLabelInput" type="text" placeholder="예: USB-256GB (비우면 폴더명 자동 적용)" class="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+
+          <!-- Dropzone & Picker -->
+          <div id="usbDropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-4 text-center transition cursor-pointer hover:border-sky-500 hover:bg-sky-50/40 dark:hover:bg-sky-950/20">
+            <i data-lucide="folder-open" class="w-7 h-7 mx-auto text-sky-500 mb-1.5"></i>
+            <p class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200">USB 폴더 선택 또는 여기로 폴더 드래그</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">mp4, mkv, avi, wmv, mov, ts, iso 등 영상 파일 자동 인식 (업로드 없음 · 100% 로컬 처리)</p>
+            <input id="usbFolderInput" type="file" webkitdirectory directory multiple class="hidden" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+          <div id="usbSourcesChips" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="btnUsbClear" type="button" class="text-xs text-slate-400 hover:text-rose-500 transition">USB 목록 비우기</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Source 2: PikPak File List Importer -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-col justify-between space-y-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-lg bg-violet-100 dark:bg-violet-950 text-violet-600 dark:text-violet-400 flex items-center justify-center">
+                <i data-lucide="cloud" class="w-4 h-4"></i>
+              </span>
+              <div>
+                <h2 class="text-sm font-bold">2. PikPak 파일 리스트 불러오기</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">PikPak 목록 파일(rclone JSON/TXT)이나 웹 복사 텍스트를 자동 파싱합니다.</p>
+              </div>
+            </div>
+            <span id="pikpakCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 shrink-0">0개 파일</span>
+          </div>
+
+          <!-- PikPak Import Mode Pills -->
+          <div class="flex items-center gap-1.5">
+            <button id="btnPikpakModePaste" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-violet-600 text-white transition">목록 붙여넣기 / 파일</button>
+            <button id="btnPikpakModeHelper" type="button" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">PikPak 추출 스크립트</button>
+          </div>
+
+          <!-- Sub-view A: Paste or File Upload -->
+          <div id="pikpakPasteView" class="space-y-2">
+            <textarea id="pikpakTextarea" rows="3" placeholder="PikPak 웹에서 Ctrl+A 복사한 내용, 파일명 목록, 또는 rclone lsjson 결과를 붙여넣으세요..." class="w-full p-2.5 text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-violet-500"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer transition">
+                <i data-lucide="file-up" class="w-3.5 h-3.5 text-violet-500"></i>
+                <span>JSON / TXT / CSV 파일 열기</span>
+                <input id="pikpakFileInput" type="file" accept=".json,.txt,.csv,.log" class="hidden" />
+              </label>
+              <button id="btnPikpakImport" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-violet-600 hover:bg-violet-700 text-white shadow-sm transition">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>PikPak 리스트 자동 추출</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Sub-view B: PikPak Auto-Extractor Helper -->
+          <div id="pikpakHelperView" class="hidden space-y-2.5 text-xs bg-slate-50 dark:bg-slate-950 rounded-xl p-3 border border-slate-200 dark:border-slate-800">
+            <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+              브라우저 보안 정책상 외부 웹앱이 PikPak 계정에 직접 로그인할 수 없습니다. 아래 2가지 중 하나로 <strong>1초 만에 전체 리스트를 복사</strong>해 왼쪽 탭에 붙여넣으세요.
+            </p>
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-violet-600 dark:text-violet-400">방법 A. PikPak 웹 콘솔 1줄 복사 (F12 → Console)</span>
+                <button id="btnCopyConsoleScript" type="button" class="px-2 py-0.5 rounded bg-violet-600 text-white text-[11px] font-medium hover:bg-violet-700 transition">스크립트 복사</button>
+              </div>
+              <pre class="p-2 rounded-lg bg-slate-900 text-emerald-300 font-mono text-[10px] overflow-x-auto">copy([...document.querySelectorAll('[class*="name"], [title]')].map(e=>e.textContent.trim()).filter(t=>/\.(mp4|mkv|avi|wmv|ts|mov)|[A-Za-z]{2,6}-\d{2,5}/i.test(t)).join('\n'))</pre>
+            </div>
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-violet-600 dark:text-violet-400">방법 B. rclone으로 하위 폴더 전체 JSON 추출</span>
+                <button id="btnCopyRcloneCmd" type="button" class="px-2 py-0.5 rounded bg-slate-700 text-white text-[11px] font-medium hover:bg-slate-600 transition">명령어 복사</button>
+              </div>
+              <pre class="p-2 rounded-lg bg-slate-900 text-sky-300 font-mono text-[10px] overflow-x-auto">rclone lsjson -R --files-only pikpak: > pikpak_list.json</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-[11px]">
+          <span class="text-slate-400">자동으로 품번을 뽑아 USB 목록과 실시간 대조합니다.</span>
+          <button id="btnPikpakClear" type="button" class="text-xs text-slate-400 hover:text-rose-500 transition shrink-0">PikPak 비우기</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comparison & Deduplication Master Table -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <!-- Toolbar -->
+      <div class="p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="relative flex-1 max-w-md">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="searchQuery" type="text" placeholder="품번, 원본 파일명, USB 드라이브 검색..." class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition" />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnCopyPikpakNew" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+              <i data-lucide="copy-check" class="w-3.5 h-3.5"></i>
+              <span>신규(PikPak 전용) 품번 복사</span>
+            </button>
+            <select id="sortBy" class="px-3 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950">
+              <option value="dup_first">중복 우선 정렬</option>
+              <option value="code_asc">품번 A → Z</option>
+              <option value="code_desc">품번 Z → A</option>
+              <option value="files_desc">파일 수 많은 순</option>
+            </select>
+            <button id="btnLoadDemo" type="button" class="px-2.5 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition" title="데모 스캔 데이터 불러오기">데모</button>
+            <button id="btnResetAllOpen" type="button" class="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition" title="전체 초기화">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Comparison Filter Pills -->
+        <div id="filterPills" class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-filter="all" class="filter-pill px-3 py-1.5 text-xs font-semibold rounded-full bg-indigo-600 text-white transition">전체 보기</button>
+          <button type="button" data-filter="both" class="filter-pill px-3 py-1.5 text-xs font-medium rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">🔴 양쪽 중복 (재다운 방지)</button>
+          <button type="button" data-filter="pikpak_only" class="filter-pill px-3 py-1.5 text-xs font-medium rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">🟢 PikPak에만 있음 (다운 대상)</button>
+          <button type="button" data-filter="usb_only" class="filter-pill px-3 py-1.5 text-xs font-medium rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">🔵 USB에만 있음</button>
+          <button type="button" data-filter="internal_dup" class="filter-pill px-3 py-1.5 text-xs font-medium rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">🟠 같은 저장소 내 중복</button>
+        </div>
+      </div>
+
+      <!-- Table -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <th class="py-3 px-4">추출된 품번</th>
+              <th class="py-3 px-3">대조 결과</th>
+              <th class="py-3 px-3">USB 파일 (로컬)</th>
+              <th class="py-3 px-3">PikPak 파일 (클라우드)</th>
+              <th class="py-3 px-4 text-right">관리</th>
+            </tr>
+          </thead>
+          <tbody id="compareTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm"></tbody>
+        </table>
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="hidden py-14 px-4 text-center">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mb-3">
+          <i data-lucide="folder-search" class="w-6 h-6"></i>
+        </div>
+        <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">표시할 품번이 없습니다</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">위에서 USB 폴더를 선택하거나 PikPak 파일 목록을 불러오면 자동으로 리스트가 만들어집니다.</p>
+      </div>
+
+      <!-- Footer -->
+      <div class="px-4 py-3 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <span id="visibleCountLabel">0개 품번 표시 중</span>
+        <span>브라우저 로컬 저장소에 자동 저장 · 파일 내용은 외부로 전송되지 않습니다</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Export Modal -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">스캔 리스트 백업 · 내보내기</h3>
+        <button type="button" data-close-modal="exportModal" class="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-2">
+        <button id="btnExportJson" type="button" class="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition text-left">
+          <div>
+            <div class="text-sm font-semibold">전체 백업 (.json)</div>
+            <div class="text-xs text-slate-500">USB + PikPak 전체 스캔 기록 보존</div>
+          </div>
+          <i data-lucide="file-json" class="w-5 h-5 text-indigo-500"></i>
+        </button>
+        <button id="btnExportCsv" type="button" class="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition text-left">
+          <div>
+            <div class="text-sm font-semibold">대조 리포트 (.csv)</div>
+            <div class="text-xs text-slate-500">품번별 USB/PikPak 중복 여부 엑셀 저장</div>
+          </div>
+          <i data-lucide="file-spreadsheet" class="w-5 h-5 text-emerald-500"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Restore Backup Modal -->
+  <div id="restoreModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">백업 파일 복원 (.json)</h3>
+        <button type="button" data-close-modal="restoreModal" class="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <label class="block border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-6 text-center cursor-pointer hover:border-indigo-500 transition">
+        <i data-lucide="upload-cloud" class="w-8 h-8 mx-auto text-indigo-500 mb-2"></i>
+        <span class="block text-sm font-semibold">JSON 백업 파일 선택</span>
+        <input id="restoreFileInput" type="file" accept=".json" class="hidden" />
+      </label>
+    </div>
+  </div>
+
+  <!-- Confirm Reset Modal -->
+  <div id="confirmResetModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-5 shadow-xl space-y-4">
+      <div class="flex items-center gap-2 text-rose-600 dark:text-rose-400">
+        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        <h3 class="text-base font-bold">스캔 기록을 전부 비울까요?</h3>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400">USB와 PikPak에서 불러온 모든 파일 목록이 초기화됩니다. (실제 USB·PikPak 파일은 삭제되지 않습니다.)</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" data-close-modal="confirmResetModal" class="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition">취소</button>
+        <button id="btnConfirmReset" type="button" class="px-4 py-2 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-700 text-white transition">전체 비우기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'usb_pikpak_dedup_v2';
+      const THEME_KEY = 'usb_pikpak_theme_v2';
+      const VIDEO_EXT_RE = /\.(mp4|mkv|avi|wmv|mov|ts|m4v|webm|flv|rmvb|iso|mpg|mpeg)$/i;
+
+      // Raw file entries: { id, source: 'usb'|'pikpak', volume, fileName, path, size, code, canonical, recognized }
+      let files = [];
+      let activeFilter = 'all';
+
+      const DEMO_FILES = [
+        { id: 'd1', source: 'usb', volume: 'USB-256GB', fileName: '[4K] VID-104_uncut.mp4', path: 'USB-256GB/2026/VID-104_uncut.mp4', size: 4280000000 },
+        { id: 'd2', source: 'usb', volume: 'USB-256GB', fileName: 'cam0088_sub.mkv', path: 'USB-256GB/Archive/cam0088_sub.mkv', size: 2150000000 },
+        { id: 'd3', source: 'usb', volume: '외장HDD-2TB', fileName: 'CAM-088.mp4', path: '외장HDD-2TB/Backup/CAM-088.mp4', size: 1980000000 },
+        { id: 'd4', source: 'usb', volume: '외장HDD-2TB', fileName: 'FC2-PPV-3412098.mp4', path: '외장HDD-2TB/FC2/FC2-PPV-3412098.mp4', size: 1450000000 },
+        { id: 'd5', source: 'usb', volume: 'USB-256GB', fileName: 'STUDIO-512_hd.avi', path: 'USB-256GB/STUDIO-512_hd.avi', size: 3100000000 },
+        { id: 'd6', source: 'pikpak', volume: 'PikPak', fileName: 'vid-0104_4k.mp4', path: 'My Pack/vid-0104_4k.mp4', size: 4310000000 },
+        { id: 'd7', source: 'pikpak', volume: 'PikPak', fileName: 'FC2PPV-3412098_full.mkv', path: 'My Pack/FC2PPV-3412098_full.mkv', size: 1460000000 },
+        { id: 'd8', source: 'pikpak', volume: 'PikPak', fileName: 'NEW-701_1080p.mp4', path: 'My Pack/Inbox/NEW-701_1080p.mp4', size: 2740000000 },
+        { id: 'd9', source: 'pikpak', volume: 'PikPak', fileName: '[자막] CLIP-905.mkv', path: 'My Pack/Inbox/[자막] CLIP-905.mkv', size: 3620000000 },
+        { id: 'd10', source: 'pikpak', volume: 'PikPak', fileName: 'DOC-2026-12.mp4', path: 'My Pack/DOC-2026-12.mp4', size: 1890000000 }
+      ];
+
+      function loadStorage(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw !== null ? JSON.parse(raw) : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function saveStorage(key, val) {
+        try {
+          localStorage.setItem(key, JSON.stringify(val));
+        } catch (e) {}
+      }
+
+      // Smart Video Catalog Code Extractor (품번 자동 추출기)
+      function extractCodeFromFileName(rawName) {
+        const base = String(rawName || '')
+          .split(/[\\/]/)
+          .pop()
+          .replace(VIDEO_EXT_RE, '')
+          .trim();
+
+        if (!base) return { code: '', canonical: '', recognized: false };
+
+        // Remove common noise tags like [4K], (1080p), h264, etc.
+        const cleaned = base
+          .replace(/\[[^\]]*\]/g, ' ')
+          .replace(/\([^)]*\)/g, ' ')
+          .replace(/\b(4k|2160p|1080p|720p|480p|uhd|fhd|hd|x264|x265|hevc|h264|h265|uncensored|sub|ch|kr|jp|full|raw)\b/gi, ' ')
+          .trim();
+
+        // Pattern 1: FC2-PPV-1234567 / FC2PPV 1234567
+        const fc2 = cleaned.match(/fc2[\s_-]*ppv[\s_-]*(\d{5,8})/i);
+        if (fc2) {
+          const num = fc2[1];
+          return { code: `FC2-PPV-${num}`, canonical: `FC2PPV${num}`, recognized: true };
+        }
+
+        // Pattern 2: Date/Year style e.g. DOC-2026-12 or 2026-01-15
+        const multiDash = cleaned.match(/\b([A-Za-z]{2,8})[\s_-](\d{4})[\s_-](\d{1,4})\b/);
+        if (multiDash) {
+          const p = multiDash[1].toUpperCase();
+          const y = multiDash[2];
+          const n = multiDash[3];
+          return {
+            code: `${p}-${y}-${n}`,
+            canonical: `${p}${y}${String(parseInt(n, 10))}`,
+            recognized: true
+          };
+        }
+
+        // Pattern 3: Standard catalog code e.g. ABC-123, 259LUXU-1234, ssis00123, cam_088
+        const std = cleaned.match(/(?:^|[^A-Za-z0-9])(\d{0,3}[A-Za-z]{2,7})[\s_-]?0*(\d{2,5})(?:[^0-9]|$)/);
+        if (std) {
+          const prefix = std[1].toUpperCase();
+          const numRaw = std[2];
+          const numClean = String(parseInt(numRaw, 10));
+          const displayNum = numClean.length < 3 ? numClean.padStart(3, '0') : numClean;
+          return {
+            code: `${prefix}-${displayNum}`,
+            canonical: `${prefix}${numClean}`,
+            recognized: true
+          };
+        }
+
+        // Fallback: normalized stem
+        const stem = cleaned.replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toUpperCase() || base.toUpperCase();
+        const canon = stem.replace(/[^A-Z0-9가-힣]/g, '');
+        return { code: stem, canonical: canon, recognized: false };
+      }
+
+      function enrichEntry(raw) {
+        const info = extractCodeFromFileName(raw.fileName || raw.path || '');
+        return {
+          id: raw.id || ('f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+          source: raw.source === 'pikpak' ? 'pikpak' : 'usb',
+          volume: raw.volume || (raw.source === 'pikpak' ? 'PikPak' : 'USB'),
+          fileName: raw.fileName || String(raw.path || '').split(/[\\/]/).pop(),
+          path: raw.path || raw.fileName || '',
+          size: Number(raw.size) || 0,
+          code: info.code,
+          canonical: info.canonical,
+          recognized: info.recognized
+        };
+      }
+
+      function formatSize(bytes) {
+        if (!bytes || bytes <= 0) return '';
+        const gb = bytes / (1024 ** 3);
+        if (gb >= 1) return `${gb.toFixed(2)} GB`;
+        const mb = bytes / (1024 ** 2);
+        return `${mb.toFixed(0)} MB`;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const colors = {
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white',
+          warning: 'bg-amber-500 text-slate-950',
+          info: 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+        };
+        const el = document.createElement('div');
+        el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s ease';
+          setTimeout(() => el.remove(), 220);
+        }, 2800);
+      }
+
+      function copyText(text, successMsg = '클립보드에 복사되었습니다.') {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(successMsg, 'success')).catch(() => fallbackCopy(text, successMsg));
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg, 'success');
+        } catch (e) {
+          showToast('복사에 실패했습니다.', 'error');
+        }
+        ta.remove();
+      }
+
+      // Group files by canonical code
+      function buildGroups() {
+        const map = new Map();
+        for (const f of files) {
+          if (!f.canonical) continue;
+          if (!map.has(f.canonical)) {
+            map.set(f.canonical, {
+              canonical: f.canonical,
+              code: f.code,
+              recognized: f.recognized,
+              usb: [],
+              pikpak: []
+            });
+          }
+          const g = map.get(f.canonical);
+          if (f.source === 'usb') g.usb.push(f);
+          else g.pikpak.push(f);
+        }
+
+        return Array.from(map.values()).map(g => {
+          const hasUsb = g.usb.length > 0;
+          const hasPikpak = g.pikpak.length > 0;
+          const isInternalDup = g.usb.length > 1 || g.pikpak.length > 1;
+          let status = 'usb_only';
+          if (hasUsb && hasPikpak) status = 'both';
+          else if (hasPikpak && !hasUsb) status = 'pikpak_only';
+          return { ...g, status, isInternalDup, totalFiles: g.usb.length + g.pikpak.length };
+        });
+      }
+
+      function renderAll() {
+        const groups = buildGroups();
+        const usbFiles = files.filter(f => f.source === 'usb');
+        const pikpakFiles = files.filter(f => f.source === 'pikpak');
+
+        const bothCount = groups.filter(g => g.status === 'both').length;
+        const pikpakOnlyCount = groups.filter(g => g.status === 'pikpak_only').length;
+        const usbOnlyCount = groups.filter(g => g.status === 'usb_only').length;
+        const internalDupCount = groups.filter(g => g.isInternalDup).length;
+
+        document.getElementById('statUnique').textContent = groups.length.toLocaleString();
+        document.getElementById('statRawFiles').textContent = `총 ${files.length.toLocaleString()}개 파일 스캔됨`;
+        document.getElementById('statBoth').textContent = bothCount.toLocaleString();
+        document.getElementById('statPikpakOnly').textContent = pikpakOnlyCount.toLocaleString();
+        document.getElementById('statUsbOnly').textContent = usbOnlyCount.toLocaleString();
+        document.getElementById('statInternalDup').textContent = `저장소 내 중복 ${internalDupCount}건`;
+
+        document.getElementById('usbCountBadge').textContent = `${usbFiles.length.toLocaleString()}개 파일`;
+        document.getElementById('pikpakCountBadge').textContent = `${pikpakFiles.length.toLocaleString()}개 파일`;
+
+        // Render scanned USB volume chips
+        const volumes = Array.from(new Set(usbFiles.map(f => f.volume)));
+        const chipsEl = document.getElementById('usbSourcesChips');
+        if (volumes.length === 0) {
+          chipsEl.innerHTML = '<span class="text-slate-400">스캔된 USB 없음</span>';
+        } else {
+          chipsEl.innerHTML = volumes.map(v => {
+            const cnt = usbFiles.filter(f => f.volume === v).length;
+            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-100/80 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-medium">${escapeHtml(v)} (${cnt})</span>`;
+          }).join('');
+        }
+
+        renderTable(groups);
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderTable(groups) {
+        const q = document.getElementById('searchQuery').value.trim().toLowerCase();
+        const sortBy = document.getElementById('sortBy').value;
+
+        let list = groups.filter(g => {
+          if (activeFilter === 'both' && g.status !== 'both') return false;
+          if (activeFilter === 'pikpak_only' && g.status !== 'pikpak_only') return false;
+          if (activeFilter === 'usb_only' && g.status !== 'usb_only') return false;
+          if (activeFilter === 'internal_dup' && !g.isInternalDup) return false;
+          if (q) {
+            const hay = [
+              g.code,
+              g.canonical,
+              ...g.usb.map(f => `${f.volume} ${f.fileName} ${f.path}`),
+              ...g.pikpak.map(f => `${f.fileName} ${f.path}`)
+            ].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        const statusRank = { both: 0, pikpak_only: 1, usb_only: 2 };
+        list.sort((a, b) => {
+          if (sortBy === 'dup_first') {
+            if (statusRank[a.status] !== statusRank[b.status]) return statusRank[a.status] - statusRank[b.status];
+            if (a.isInternalDup !== b.isInternalDup) return a.isInternalDup ? -1 : 1;
+            return a.code.localeCompare(b.code);
+          }
+          if (sortBy === 'code_asc') return a.code.localeCompare(b.code);
+          if (sortBy === 'code_desc') return b.code.localeCompare(a.code);
+          if (sortBy === 'files_desc') return b.totalFiles - a.totalFiles;
+          return 0;
+        });
+
+        document.getElementById('visibleCountLabel').textContent = `${list.length.toLocaleString()}개 품번 표시 중 (전체 ${groups.length.toLocaleString()}개)`;
+
+        const tbody = document.getElementById('compareTableBody');
+        const empty = document.getElementById('emptyState');
+
+        if (list.length === 0) {
+          tbody.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+
+        tbody.innerHTML = list.map(g => {
+          let badgeHtml = '';
+          if (g.status === 'both') {
+            badgeHtml = '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200 dark:border-rose-800">양쪽 중복 · 다운 금지</span>';
+          } else if (g.status === 'pikpak_only') {
+            badgeHtml = '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">신규 · 다운 가능</span>';
+          } else {
+            badgeHtml = '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300 border border-sky-200 dark:border-sky-800">USB 보관 중</span>';
+          }
+
+          if (g.isInternalDup) {
+            badgeHtml += '<div class="mt-1"><span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">내부 중복 파일 있음</span></div>';
+          }
+
+          const usbHtml = g.usb.length === 0
+            ? '<span class="text-xs text-slate-400">없음</span>'
+            : g.usb.map(f => `
+                <div class="text-xs leading-snug mb-1 last:mb-0">
+                  <span class="inline-block px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-semibold text-[10px] mr-1">${escapeHtml(f.volume)}</span>
+                  <span class="font-mono text-slate-700 dark:text-slate-200 break-all">${escapeHtml(f.fileName)}</span>
+                  ${f.size ? `<span class="text-[10px] text-slate-400 ml-1">${formatSize(f.size)}</span>` : ''}
+                </div>
+              `).join('');
+
+          const pikpakHtml = g.pikpak.length === 0
+            ? '<span class="text-xs text-slate-400">없음</span>'
+            : g.pikpak.map(f => `
+                <div class="text-xs leading-snug mb-1 last:mb-0">
+                  <span class="font-mono text-slate-700 dark:text-slate-200 break-all">${escapeHtml(f.fileName)}</span>
+                  ${f.size ? `<span class="text-[10px] text-slate-400 ml-1">${formatSize(f.size)}</span>` : ''}
+                </div>
+              `).join('');
+
+          return `
+            <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition align-top">
+              <td class="py-3 px-4 whitespace-nowrap">
+                <div class="flex items-center gap-1.5">
+                  <span class="code-badge font-bold text-slate-900 dark:text-slate-100">${escapeHtml(g.code)}</span>
+                  <button type="button" data-action="copy" data-code="${escapeHtml(g.code)}" class="text-slate-400 hover:text-indigo-600 p-0.5" title="품번 복사">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+                ${!g.recognized ? '<span class="text-[10px] text-slate-400">파일명 기준 추출</span>' : ''}
+              </td>
+              <td class="py-3 px-3 whitespace-nowrap">${badgeHtml}</td>
+              <td class="py-3 px-3 max-w-xs">${usbHtml}</td>
+              <td class="py-3 px-3 max-w-xs">${pikpakHtml}</td>
+              <td class="py-3 px-4 text-right whitespace-nowrap">
+                <button type="button" data-action="delete-group" data-canonical="${escapeHtml(g.canonical)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition" title="목록에서 제외">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function persist() {
+        saveStorage(STORAGE_KEY, files);
+      }
+
+      // 1. USB Folder Scanning (FileList from input or Drag&Drop)
+      function ingestUsbFileList(fileList, forcedVolume = '') {
+        const arr = Array.from(fileList || []);
+        if (arr.length === 0) return;
+
+        const customLabel = document.getElementById('usbLabelInput').value.trim();
+        let added = 0;
+        let skippedNonVideo = 0;
+        const existingPathKeys = new Set(files.filter(f => f.source === 'usb').map(f => `${f.volume}::${f.path}`));
+
+        for (const file of arr) {
+          const name = file.name || '';
+          if (name.startsWith('.')) continue;
+          if (!VIDEO_EXT_RE.test(name)) {
+            skippedNonVideo += 1;
+            continue;
+          }
+          const relPath = file.webkitRelativePath || file.fullPath || name;
+          const rootFolder = relPath.includes('/') ? relPath.split('/')[0] : 'USB';
+          const volume = customLabel || forcedVolume || rootFolder || 'USB';
+          const key = `${volume}::${relPath}`;
+          if (existingPathKeys.has(key)) continue;
+
+          existingPathKeys.add(key);
+          files.push(enrichEntry({
+            source: 'usb',
+            volume,
+            fileName: name,
+            path: relPath,
+            size: file.size || 0
+          }));
+          added += 1;
+        }
+
+        persist();
+        renderAll();
+        if (added > 0) {
+          showToast(`USB 스캔 완료: 영상 ${added}개 자동 등록됨`, 'success');
+        } else if (skippedNonVideo > 0) {
+          showToast(`새 영상 파일이 없습니다. (비영상 ${skippedNonVideo}개 제외)`, 'warning');
+        } else {
+          showToast('이미 스캔된 파일들입니다.', 'info');
+        }
+      }
+
+      // Recursive Drag & Drop Directory Reader
+      function readEntryRecursive(entry, pathPrefix = '') {
+        return new Promise((resolve) => {
+          if (entry.isFile) {
+            entry.file(f => {
+              resolve([{ name: f.name, size: f.size, fullPath: pathPrefix + f.name }]);
+            }, () => resolve([]));
+          } else if (entry.isDirectory) {
+            const reader = entry.createReader();
+            const results = [];
+            const readBatch = () => {
+              reader.readEntries(async (entries) => {
+                if (!entries.length) {
+                  resolve(results);
+                } else {
+                  for (const child of entries) {
+                    const sub = await readEntryRecursive(child, pathPrefix + entry.name + '/');
+                    results.push(...sub);
+                  }
+                  readBatch();
+                }
+              }, () => resolve(results));
+            };
+            readBatch();
+          } else {
+            resolve([]);
+          }
+        });
+      }
+
+      const usbDropZone = document.getElementById('usbDropZone');
+      const usbFolderInput = document.getElementById('usbFolderInput');
+
+      usbDropZone.addEventListener('click', () => usbFolderInput.click());
+      usbFolderInput.addEventListener('change', (e) => {
+        ingestUsbFileList(e.target.files);
+        e.target.value = '';
+      });
+
+      usbDropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        usbDropZone.classList.add('drop-active');
+      });
+      usbDropZone.addEventListener('dragleave', () => usbDropZone.classList.remove('drop-active'));
+      usbDropZone.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        usbDropZone.classList.remove('drop-active');
+        const items = e.dataTransfer.items;
+        if (items && items.length && items[0].webkitGetAsEntry) {
+          const collected = [];
+          for (const item of items) {
+            const entry = item.webkitGetAsEntry();
+            if (entry) {
+              const found = await readEntryRecursive(entry, '');
+              collected.push(...found);
+            }
+          }
+          ingestUsbFileList(collected);
+        } else if (e.dataTransfer.files && e.dataTransfer.files.length) {
+          ingestUsbFileList(e.dataTransfer.files);
+        }
+      });
+
+      document.getElementById('btnUsbClear').addEventListener('click', () => {
+        files = files.filter(f => f.source !== 'usb');
+        persist();
+        renderAll();
+        showToast('USB 스캔 목록을 비웠습니다.', 'info');
+      });
+
+      // 2. PikPak List Parser (JSON from rclone / PikPak API / plain text / CSV)
+      function parseAndIngestPikpakText(rawText) {
+        const text = String(rawText || '').trim();
+        if (!text) {
+          showToast('PikPak 파일 목록을 입력하거나 파일을 선택해 주세요.', 'warning');
+          return;
+        }
+
+        let candidates = [];
+
+        // Try JSON first (rclone lsjson or PikPak API files array)
+        if (text.startsWith('[') || text.startsWith('{')) {
+          try {
+            const parsed = JSON.parse(text);
+            const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.files) ? parsed.files : []);
+            for (const row of arr) {
+              if (row.IsDir === true || row.kind === 'drive#folder') continue;
+              const name = row.Name || row.name || row.fileName || '';
+              const path = row.Path || row.path || name;
+              if (!name) continue;
+              if (VIDEO_EXT_RE.test(name) || extractCodeFromFileName(name).recognized) {
+                candidates.push({ fileName: name, path, size: Number(row.Size || row.size || 0) });
+              }
+            }
+          } catch (e) {
+            // Fall through to line-by-line text parsing
+          }
+        }
+
+        if (candidates.length === 0) {
+          const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          for (const line of lines) {
+            // Ignore obvious UI noise lines from Ctrl+A copy (e.g. pure dates, sizes like "1.4 GB")
+            if (/^\d{4}[-/.]\d{2}[-/.]\d{2}/.test(line) && !VIDEO_EXT_RE.test(line)) continue;
+            if (/^\d+(\.\d+)?\s*(KB|MB|GB|TB|B)$/i.test(line)) continue;
+            const firstCol = line.includes(',') && !VIDEO_EXT_RE.test(line) ? line.split(',')[0].replace(/^"|"$/g, '') : line;
+            const info = extractCodeFromFileName(firstCol);
+            if (VIDEO_EXT_RE.test(firstCol) || info.recognized) {
+              candidates.push({ fileName: firstCol.split(/[\\/]/).pop(), path: firstCol, size: 0 });
+            }
+          }
+        }
+
+        if (candidates.length === 0) {
+          showToast('인식할 수 있는 영상 파일명이나 품번을 찾지 못했습니다.', 'warning');
+          return;
+        }
+
+        const existingKeys = new Set(files.filter(f => f.source === 'pikpak').map(f => f.path));
+        let added = 0;
+        for (const c of candidates) {
+          if (existingKeys.has(c.path)) continue;
+          existingKeys.add(c.path);
+          files.push(enrichEntry({
+            source: 'pikpak',
+            volume: 'PikPak',
+            fileName: c.fileName,
+            path: c.path,
+            size: c.size
+          }));
+          added += 1;
+        }
+
+        persist();
+        renderAll();
+        document.getElementById('pikpakTextarea').value = '';
+        showToast(`PikPak 리스트 ${added}건 반영 완료 (USB와 자동 대조됨)`, 'success');
+      }
+
+      document.getElementById('btnPikpakImport').addEventListener('click', () => {
+        parseAndIngestPikpakText(document.getElementById('pikpakTextarea').value);
+      });
+
+      document.getElementById('pikpakFileInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          parseAndIngestPikpakText(String(reader.result || ''));
+          e.target.value = '';
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+
+      document.getElementById('btnPikpakClear').addEventListener('click', () => {
+        files = files.filter(f => f.source !== 'pikpak');
+        persist();
+        renderAll();
+        showToast('PikPak 목록을 비웠습니다.', 'info');
+      });
+
+      // PikPak Sub-mode switch
+      function setPikpakMode(mode) {
+        const isPaste = mode === 'paste';
+        document.getElementById('pikpakPasteView').classList.toggle('hidden', !isPaste);
+        document.getElementById('pikpakHelperView').classList.toggle('hidden', isPaste);
+        document.getElementById('btnPikpakModePaste').className = isPaste
+          ? 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-violet-600 text-white transition'
+          : 'px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition';
+        document.getElementById('btnPikpakModeHelper').className = !isPaste
+          ? 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-violet-600 text-white transition'
+          : 'px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition';
+      }
+
+      document.getElementById('btnPikpakModePaste').addEventListener('click', () => setPikpakMode('paste'));
+      document.getElementById('btnPikpakModeHelper').addEventListener('click', () => setPikpakMode('helper'));
+
+      document.getElementById('btnCopyConsoleScript').addEventListener('click', () => {
+        copyText(`copy([...document.querySelectorAll('[class*="name"], [title]')].map(e=>e.textContent.trim()).filter(t=>/\\.(mp4|mkv|avi|wmv|ts|mov)|[A-Za-z]{2,6}-\\d{2,5}/i.test(t)).join('\\n'))`, '콘솔 스크립트가 복사되었습니다.');
+      });
+      document.getElementById('btnCopyRcloneCmd').addEventListener('click', () => {
+        copyText('rclone lsjson -R --files-only pikpak: > pikpak_list.json', 'rclone 명령어가 복사되었습니다.');
+      });
+
+      // Filters, Quick KPI clicks, Sort, Search
+      function setFilter(f) {
+        activeFilter = f;
+        document.querySelectorAll('.filter-pill').forEach(btn => {
+          const active = btn.dataset.filter === activeFilter;
+          btn.className = active
+            ? 'filter-pill px-3 py-1.5 text-xs font-semibold rounded-full bg-indigo-600 text-white transition'
+            : 'filter-pill px-3 py-1.5 text-xs font-medium rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition';
+        });
+        renderAll();
+      }
+
+      document.getElementById('filterPills').addEventListener('click', (e) => {
+        const pill = e.target.closest('.filter-pill');
+        if (pill) setFilter(pill.dataset.filter);
+      });
+
+      document.querySelectorAll('[data-quick-filter]').forEach(card => {
+        card.addEventListener('click', () => setFilter(card.dataset.quickFilter));
+      });
+
+      document.getElementById('searchQuery').addEventListener('input', () => renderTable(buildGroups()));
+      document.getElementById('sortBy').addEventListener('change', () => renderTable(buildGroups()));
+
+      // Copy PikPak-only (new downloadable) codes
+      document.getElementById('btnCopyPikpakNew').addEventListener('click', () => {
+        const newOnly = buildGroups().filter(g => g.status === 'pikpak_only').map(g => g.code);
+        if (newOnly.length === 0) {
+          showToast('PikPak에만 있는 신규 품번이 없습니다.', 'warning');
+          return;
+        }
+        copyText(newOnly.join('\n'), `신규 다운로드 대상 ${newOnly.length}개 품번을 복사했습니다.`);
+      });
+
+      // Table row actions
+      document.getElementById('compareTableBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        if (action === 'copy') {
+          copyText(btn.dataset.code);
+        } else if (action === 'delete-group') {
+          const canon = btn.dataset.canonical;
+          files = files.filter(f => f.canonical !== canon);
+          persist();
+          renderAll();
+          showToast('해당 품번 항목을 목록에서 제외했습니다.', 'info');
+        }
+      });
+
+      // Demo & Reset
+      document.getElementById('btnLoadDemo').addEventListener('click', () => {
+        files = DEMO_FILES.map(enrichEntry);
+        persist();
+        setFilter('all');
+        showToast('USB + PikPak 데모 스캔 데이터를 불러왔습니다.', 'info');
+      });
+
+      // Modals
+      function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+      function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+      document.querySelectorAll('[data-close-modal]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+      });
+      ['exportModal', 'restoreModal', 'confirmResetModal'].forEach(id => {
+        document.getElementById(id).addEventListener('click', (e) => {
+          if (e.target.id === id) closeModal(id);
+        });
+      });
+
+      document.getElementById('btnExportOpen').addEventListener('click', () => openModal('exportModal'));
+      document.getElementById('btnRestoreOpen').addEventListener('click', () => openModal('restoreModal'));
+      document.getElementById('btnResetAllOpen').addEventListener('click', () => openModal('confirmResetModal'));
+
+      document.getElementById('btnConfirmReset').addEventListener('click', () => {
+        files = [];
+        persist();
+        renderAll();
+        closeModal('confirmResetModal');
+        showToast('모든 스캔 목록이 초기화되었습니다.', 'info');
+      });
+
+      // Export & Restore
+      function triggerDownload(content, filename, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        const d = new Date().toISOString().slice(0, 10);
+        triggerDownload(JSON.stringify(files, null, 2), `usb-pikpak-list-${d}.json`, 'application/json');
+        closeModal('exportModal');
+        showToast('JSON 백업 파일을 저장했습니다.', 'success');
+      });
+
+      document.getElementById('btnExportCsv').addEventListener('click', () => {
+        const d = new Date().toISOString().slice(0, 10);
+        const groups = buildGroups();
+        const header = ['품번', '대조결과', 'USB파일수', 'PikPak파일수', 'USB파일목록', 'PikPak파일목록'];
+        const labelMap = { both: '양쪽중복(다운금지)', pikpak_only: '신규(PikPak전용)', usb_only: 'USB보관중' };
+        const rows = groups.map(g => [
+          g.code,
+          labelMap[g.status],
+          g.usb.length,
+          g.pikpak.length,
+          g.usb.map(f => `[${f.volume}] ${f.fileName}`).join(' | '),
+          g.pikpak.map(f => f.fileName).join(' | ')
+        ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+        triggerDownload('\uFEFF' + [header.join(','), ...rows].join('\n'), `usb-pikpak-compare-${d}.csv`, 'text/csv;charset=utf-8;');
+        closeModal('exportModal');
+        showToast('CSV 대조 리포트를 저장했습니다.', 'success');
+      });
+
+      document.getElementById('restoreFileInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || '[]'));
+            if (!Array.isArray(parsed)) throw new Error('invalid');
+            files = parsed.map(enrichEntry);
+            persist();
+            renderAll();
+            closeModal('restoreModal');
+            showToast(`백업 파일에서 ${files.length}개 파일 기록을 복원했습니다.`, 'success');
+          } catch (err) {
+            showToast('올바른 JSON 백업 파일이 아닙니다.', 'error');
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+
+      // Theme Toggle
+      document.getElementById('btnThemeToggle').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        saveStorage(THEME_KEY, isDark ? 'dark' : 'light');
+      });
+
+      // Init
+      const savedTheme = loadStorage(THEME_KEY, 'light');
+      if (savedTheme === 'dark') document.documentElement.classList.add('dark');
+
+      const saved = loadStorage(STORAGE_KEY, null);
+      if (Array.isArray(saved)) {
+        files = saved.map(enrichEntry);
+      } else {
+        files = DEMO_FILES.map(enrichEntry);
+        persist();
+      }
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
