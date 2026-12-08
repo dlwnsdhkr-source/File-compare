@@ -712,12 +712,13 @@
                 </div>
               `).join('');
 
+          const displayCode = g.code.slice(0, 10);
           return `
             <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition align-top">
               <td class="py-3 px-4 whitespace-nowrap">
                 <div class="flex items-center gap-1.5">
-                  <span class="code-badge font-bold text-slate-900 dark:text-slate-100">${escapeHtml(g.code)}</span>
-                  <button type="button" data-action="copy" data-code="${escapeHtml(g.code)}" class="text-slate-400 hover:text-indigo-600 p-0.5" title="품번 복사">
+                  <span class="code-badge font-bold text-slate-900 dark:text-slate-100" title="${escapeHtml(g.code)}">${escapeHtml(displayCode)}</span>
+                  <button type="button" data-action="copy" data-code="${escapeHtml(displayCode)}" class="text-slate-400 hover:text-indigo-600 p-0.5" title="품번 복사">
                     <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                   </button>
                 </div>
@@ -1000,7 +1001,7 @@
 
       // Copy PikPak-only (new downloadable) codes
       document.getElementById('btnCopyPikpakNew').addEventListener('click', () => {
-        const newOnly = buildGroups().filter(g => g.status === 'pikpak_only').map(g => g.code);
+        const newOnly = buildGroups().filter(g => g.status === 'pikpak_only').map(g => g.code.slice(0, 10));
         if (newOnly.length === 0) {
           showToast('PikPak에만 있는 신규 품번이 없습니다.', 'warning');
           return;
@@ -1083,7 +1084,7 @@
         const header = ['품번', '대조결과', 'USB파일수', 'PikPak파일수', 'USB파일목록', 'PikPak파일목록'];
         const labelMap = { both: '양쪽중복(다운금지)', pikpak_only: '신규(PikPak전용)', usb_only: 'USB보관중' };
         const rows = groups.map(g => [
-          g.code,
+          g.code.slice(0, 10),
           labelMap[g.status],
           g.usb.length,
           g.pikpak.length,
