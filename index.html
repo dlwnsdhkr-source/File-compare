@@ -304,21 +304,8 @@
         </div>
       </div>
 
-      <!-- Table -->
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-          <thead>
-            <tr class="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
-              <th class="py-3 px-4">추출된 품번</th>
-              <th class="py-3 px-3">대조 결과</th>
-              <th class="py-3 px-3">USB 파일 (로컬)</th>
-              <th class="py-3 px-3">PikPak 파일 (클라우드)</th>
-              <th class="py-3 px-4 text-right">관리</th>
-            </tr>
-          </thead>
-          <tbody id="compareTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm"></tbody>
-        </table>
-      </div>
+      <!-- Responsive Card List (Mobile-friendly full-width filenames) -->
+      <div id="compareTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></div>
 
       <!-- Empty State -->
       <div id="emptyState" class="hidden py-14 px-4 text-center">
@@ -909,58 +896,82 @@
 
         tbody.innerHTML = list.map(g => {
           let badgeHtml = '';
+          let accentBorder = 'border-l-sky-500';
           if (g.status === 'both') {
-            badgeHtml = '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200 dark:border-rose-800">양쪽 중복 · 다운 금지</span>';
+            badgeHtml = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-200 dark:border-rose-800">양쪽 중복 · 다운 금지</span>';
+            accentBorder = 'border-l-rose-500';
           } else if (g.status === 'pikpak_only') {
-            badgeHtml = '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">신규 · 다운 가능</span>';
+            badgeHtml = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">신규 · 다운 가능</span>';
+            accentBorder = 'border-l-emerald-500';
           } else {
-            badgeHtml = '<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300 border border-sky-200 dark:border-sky-800">USB 보관 중</span>';
+            badgeHtml = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-sky-300 border border-sky-200 dark:border-sky-800">USB 보관 중</span>';
+            accentBorder = 'border-l-sky-500';
           }
 
-          if (g.isInternalDup) {
-            badgeHtml += '<div class="mt-1"><span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">내부 중복 파일 있음</span></div>';
-          }
+          const internalBadge = g.isInternalDup
+            ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-200 dark:border-amber-800">내부 중복</span>'
+            : '';
 
-          const usbHtml = g.usb.length === 0
-            ? '<span class="text-xs text-slate-400">없음</span>'
-            : g.usb.map(f => `
-                <div class="text-xs leading-snug mb-1 last:mb-0">
-                  <span class="inline-block px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-semibold text-[10px] mr-1">${escapeHtml(f.volume)}</span>
-                  <span class="font-mono text-slate-700 dark:text-slate-200 break-all">${escapeHtml(f.fileName)}</span>
-                  ${f.size ? `<span class="text-[10px] text-slate-400 ml-1">${formatSize(f.size)}</span>` : ''}
-                </div>
-              `).join('');
+          const matchedHint = g.matchedLen
+            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">공통 ${g.matchedLen}자</span>`
+            : (!g.recognized ? '<span class="text-[11px] text-slate-400">파일명 기준</span>' : '');
 
-          const pikpakHtml = g.pikpak.length === 0
-            ? '<span class="text-xs text-slate-400">없음</span>'
-            : g.pikpak.map(f => `
-                <div class="text-xs leading-snug mb-1 last:mb-0">
-                  <span class="font-mono text-slate-700 dark:text-slate-200 break-all">${escapeHtml(f.fileName)}</span>
-                  ${f.size ? `<span class="text-[10px] text-slate-400 ml-1">${formatSize(f.size)}</span>` : ''}
-                </div>
-              `).join('');
+          const renderFileRow = (f, isUsb) => `
+            <div class="flex items-start justify-between gap-2.5 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800">
+              <div class="min-w-0 flex-1">
+                ${isUsb ? `<span class="inline-block px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-semibold text-[10px] mr-1.5 align-middle">${escapeHtml(f.volume)}</span>` : ''}
+                <span class="text-[13px] leading-relaxed font-medium text-slate-800 dark:text-slate-100 break-words [overflow-wrap:anywhere] align-middle">${escapeHtml(f.fileName)}</span>
+              </div>
+              ${f.size ? `<span class="shrink-0 text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200/80 dark:border-slate-800 mt-0.5">${formatSize(f.size)}</span>` : ''}
+            </div>
+          `;
+
+          const hasUsb = g.usb.length > 0;
+          const hasPikpak = g.pikpak.length > 0;
+          const bothPresent = hasUsb && hasPikpak;
+
+          const usbSection = hasUsb ? `
+            <div class="space-y-1.5 min-w-0">
+              <div class="flex items-center gap-1.5 text-[11px] font-bold text-sky-600 dark:text-sky-400">
+                <i data-lucide="usb" class="w-3.5 h-3.5"></i>
+                <span>USB 로컬 (${g.usb.length})</span>
+              </div>
+              <div class="space-y-1.5">${g.usb.map(f => renderFileRow(f, true)).join('')}</div>
+            </div>
+          ` : '';
+
+          const pikpakSection = hasPikpak ? `
+            <div class="space-y-1.5 min-w-0">
+              <div class="flex items-center gap-1.5 text-[11px] font-bold text-violet-600 dark:text-violet-400">
+                <i data-lucide="cloud" class="w-3.5 h-3.5"></i>
+                <span>PikPak 클라우드 (${g.pikpak.length})</span>
+              </div>
+              <div class="space-y-1.5">${g.pikpak.map(f => renderFileRow(f, false)).join('')}</div>
+            </div>
+          ` : '';
 
           const displayCode = (matchMode === 'prefix_n' || matchMode === 'substring_n') ? g.code : g.code.slice(0, 10);
           return `
-            <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition align-top">
-              <td class="py-3 px-4 whitespace-nowrap">
-                <div class="flex items-center gap-1.5">
-                  <span class="code-badge font-bold text-slate-900 dark:text-slate-100" title="${escapeHtml(g.code)}">${escapeHtml(displayCode)}</span>
-                  <button type="button" data-action="copy" data-code="${escapeHtml(displayCode)}" class="text-slate-400 hover:text-indigo-600 p-0.5" title="품번 복사">
+            <article class="p-3.5 sm:p-4 border-l-4 ${accentBorder} hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span class="code-badge text-sm font-bold text-slate-900 dark:text-slate-100 break-all" title="${escapeHtml(g.code)}">${escapeHtml(displayCode)}</span>
+                  <button type="button" data-action="copy" data-code="${escapeHtml(displayCode)}" class="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="품번 복사">
                     <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                   </button>
+                  ${badgeHtml}
+                  ${internalBadge}
+                  ${matchedHint}
                 </div>
-                ${g.matchedLen ? `<span class="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium">공통 ${g.matchedLen}자 일치</span>` : (!g.recognized ? '<span class="text-[10px] text-slate-400">파일명 기준 추출</span>' : '')}
-              </td>
-              <td class="py-3 px-3 whitespace-nowrap">${badgeHtml}</td>
-              <td class="py-3 px-3 max-w-xs">${usbHtml}</td>
-              <td class="py-3 px-3 max-w-xs">${pikpakHtml}</td>
-              <td class="py-3 px-4 text-right whitespace-nowrap">
-                <button type="button" data-action="delete-group" data-file-ids="${escapeHtml((g.fileIds || []).join(','))}" data-canonical="${escapeHtml(g.canonical)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition" title="목록에서 제외">
+                <button type="button" data-action="delete-group" data-file-ids="${escapeHtml((g.fileIds || []).join(','))}" data-canonical="${escapeHtml(g.canonical)}" class="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition" title="목록에서 제외">
                   <i data-lucide="trash-2" class="w-4 h-4"></i>
                 </button>
-              </td>
-            </tr>
+              </div>
+              <div class="grid grid-cols-1 ${bothPresent ? 'md:grid-cols-2' : ''} gap-3">
+                ${usbSection}
+                ${pikpakSection}
+              </div>
+            </article>
           `;
         }).join('');
       }
