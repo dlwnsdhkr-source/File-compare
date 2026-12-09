@@ -245,7 +245,9 @@
               <span>신규(PikPak 전용) 품번 복사</span>
             </button>
             <select id="matchMode" title="중복 판별 기준" class="px-3 py-2 text-xs font-semibold rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300">
-              <option value="series_safe">판별: 품번+회차 구분 (추천)</option>
+              <option value="substring_n">판별: 전체 중 N글자 이상 일치 (추천)</option>
+              <option value="prefix_n">판별: 파일명 앞 N글자 일치</option>
+              <option value="series_safe">판별: 품번+회차 구분</option>
               <option value="strict_name">판별: 전체 파일명 (숫자 엄격)</option>
               <option value="code_only">판별: 대표 품번만 (느슨)</option>
             </select>
@@ -259,6 +261,36 @@
             <button id="btnResetAllOpen" type="button" class="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition" title="전체 초기화">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
+          </div>
+        </div>
+
+        <!-- Step-by-Step Prefix Length Control Bar -->
+        <div id="prefixControlBar" class="rounded-xl border border-indigo-200/80 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/30 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-1.5">
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+              <span id="lenModePrefix">파일명 전체 중</span> <span id="prefixLenLabel" class="inline-block min-w-[1.5rem] text-center px-1.5 py-0.5 rounded bg-indigo-600 text-white font-mono">8</span><span id="lenModeSuffix">글자 이상 공통 일치</span>
+            </span>
+            <div class="flex items-center gap-1">
+              <button id="btnPrefixDec" type="button" aria-label="글자 수 줄이기" class="w-7 h-7 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition">-</button>
+              <input id="prefixLenSlider" type="range" min="3" max="40" step="1" value="10" class="w-28 sm:w-40 accent-indigo-600 cursor-pointer" />
+              <button id="btnPrefixInc" type="button" aria-label="글자 수 늘리기" class="w-7 h-7 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition">+</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <div id="prefixPresets" class="flex items-center gap-1">
+              <button type="button" data-prefix-preset="5" class="prefix-preset px-2 py-1 text-[11px] font-semibold rounded-md border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-500 transition">5자</button>
+              <button type="button" data-prefix-preset="6" class="prefix-preset px-2 py-1 text-[11px] font-semibold rounded-md border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-500 transition">6자</button>
+              <button type="button" data-prefix-preset="8" class="prefix-preset px-2 py-1 text-[11px] font-semibold rounded-md border border-indigo-500 bg-indigo-600 text-white transition">8자</button>
+              <button type="button" data-prefix-preset="10" class="prefix-preset px-2 py-1 text-[11px] font-semibold rounded-md border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-500 transition">10자</button>
+              <button type="button" data-prefix-preset="12" class="prefix-preset px-2 py-1 text-[11px] font-semibold rounded-md border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-500 transition">12자</button>
+              <button type="button" data-prefix-preset="15" class="prefix-preset px-2 py-1 text-[11px] font-semibold rounded-md border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-500 transition">15자</button>
+              <button type="button" data-prefix-preset="20" class="prefix-preset px-2 py-1 text-[11px] font-semibold rounded-md border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-500 transition">20자</button>
+            </div>
+            <label class="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 ml-1 cursor-pointer select-none">
+              <input id="chkIgnoreSymbols" type="checkbox" class="rounded accent-indigo-600" />
+              <span>공백·기호 무시</span>
+            </label>
           </div>
         </div>
 
@@ -407,12 +439,16 @@
       const STORAGE_KEY = 'usb_pikpak_dedup_v2';
       const THEME_KEY = 'usb_pikpak_theme_v2';
       const MATCH_MODE_KEY = 'usb_pikpak_match_mode_v2';
+      const PREFIX_LEN_KEY = 'usb_pikpak_prefix_len_v2';
+      const IGNORE_SYM_KEY = 'usb_pikpak_ignore_sym_v2';
       const VIDEO_EXT_RE = /\.(mp4|mkv|avi|wmv|mov|ts|m4v|webm|flv|rmvb|iso|mpg|mpeg)$/i;
 
       // Raw file entries: { id, source: 'usb'|'pikpak', volume, fileName, path, size, code, canonical, recognized }
       let files = [];
       let activeFilter = 'all';
-      let matchMode = 'series_safe';
+      let matchMode = 'substring_n';
+      let prefixLen = 8;
+      let ignoreSymbols = true;
 
       const DEMO_FILES = [
         { id: 'd1', source: 'usb', volume: 'USB-256GB', fileName: '[4K] VID-104_uncut.mp4', path: 'USB-256GB/2026/VID-104_uncut.mp4', size: 4280000000 },
@@ -475,6 +511,15 @@
           .trim();
 
         if (!base) return { code: '', canonical: '', recognized: false };
+
+        // Mode: prefix_n -> match by first N characters of filename (without extension)
+        if (mode === 'prefix_n') {
+          const sourceText = ignoreSymbols ? base.replace(/[^A-Za-z0-9가-힣]/g, '') : base;
+          const sliced = (sourceText || base).slice(0, prefixLen);
+          const display = sliced.toUpperCase();
+          const canon = ignoreSymbols ? display : display;
+          return { code: display, canonical: canon, recognized: true };
+        }
 
         const cleaned = stripNonNumericNoise(base);
 
@@ -619,21 +664,152 @@
         ta.remove();
       }
 
-      // Group files by canonical code
+      function getComparableText(fileName) {
+        const base = String(fileName || '')
+          .split(/[\\/]/)
+          .pop()
+          .replace(VIDEO_EXT_RE, '')
+          .replace(/\b(4k|8k|2160p|1440p|1080p|720p|480p|360p|60fps|30fps|uhd|fhd|hd|x264|x265|hevc|h264|h265|aac|uncensored|uncut|webrip|bluray|remux|full|raw|sub|subs)\b/gi, ' ')
+          .trim()
+          .toUpperCase();
+        return ignoreSymbols ? base.replace(/[^A-Z0-9가-힣]/g, '') : base.replace(/\s+/g, ' ');
+      }
+
+      function longestCommonSubstring(a, b) {
+        if (!a || !b) return '';
+        let best = '';
+        const n = a.length;
+        const m = b.length;
+        let prev = new Uint16Array(m + 1);
+        let curr = new Uint16Array(m + 1);
+        for (let i = 1; i <= n; i++) {
+          curr.fill(0);
+          const ch = a.charCodeAt(i - 1);
+          for (let j = 1; j <= m; j++) {
+            if (ch === b.charCodeAt(j - 1)) {
+              const len = prev[j - 1] + 1;
+              curr[j] = len;
+              if (len > best.length) {
+                best = a.slice(i - len, i);
+              }
+            }
+          }
+          const tmp = prev; prev = curr; curr = tmp;
+        }
+        return best;
+      }
+
+      // Group files by canonical code OR by shared N-char substring anywhere in filename
       function buildGroups() {
+        if (matchMode === 'substring_n') {
+          const N = Math.max(3, Math.min(40, Number(prefixLen) || 8));
+          const count = files.length;
+          if (count === 0) return [];
+
+          const texts = files.map(f => getComparableText(f.fileName));
+          const parent = Array.from({ length: count }, (_, i) => i);
+          const find = (x) => {
+            while (parent[x] !== x) {
+              parent[x] = parent[parent[x]];
+              x = parent[x];
+            }
+            return x;
+          };
+          const unite = (a, b) => {
+            const ra = find(a);
+            const rb = find(b);
+            if (ra !== rb) parent[rb] = ra;
+          };
+
+          // Fast N-gram inverted index
+          const ngramMap = new Map();
+          for (let i = 0; i < count; i++) {
+            const s = texts[i];
+            if (!s || s.length < N) continue;
+            const localSeen = new Set();
+            for (let k = 0; k <= s.length - N; k++) {
+              const gram = s.slice(k, k + N);
+              if (localSeen.has(gram)) continue;
+              localSeen.add(gram);
+              if (ngramMap.has(gram)) {
+                unite(ngramMap.get(gram), i);
+              } else {
+                ngramMap.set(gram, i);
+              }
+            }
+          }
+
+          const clusterMap = new Map();
+          for (let i = 0; i < count; i++) {
+            const root = find(i);
+            if (!clusterMap.has(root)) clusterMap.set(root, []);
+            clusterMap.get(root).push(i);
+          }
+
+          const result = [];
+          for (const idxs of clusterMap.values()) {
+            const usb = [];
+            const pikpak = [];
+            for (const i of idxs) {
+              if (files[i].source === 'usb') usb.push(files[i]);
+              else pikpak.push(files[i]);
+            }
+
+            let commonStr = '';
+            if (idxs.length >= 2) {
+              commonStr = texts[idxs[0]];
+              for (let k = 1; k < idxs.length; k++) {
+                const lcs = longestCommonSubstring(commonStr, texts[idxs[k]]);
+                if (lcs.length >= N) {
+                  commonStr = lcs;
+                } else {
+                  const pairLcs = longestCommonSubstring(texts[idxs[0]], texts[idxs[k]]);
+                  if (pairLcs.length > commonStr.length) commonStr = pairLcs;
+                }
+              }
+            }
+
+            const firstText = texts[idxs[0]] || files[idxs[0]].fileName;
+            const code = commonStr && commonStr.length >= N ? commonStr : firstText.slice(0, 10);
+            const hasUsb = usb.length > 0;
+            const hasPikpak = pikpak.length > 0;
+            const isInternalDup = usb.length > 1 || pikpak.length > 1;
+            let status = 'usb_only';
+            if (hasUsb && hasPikpak) status = 'both';
+            else if (hasPikpak && !hasUsb) status = 'pikpak_only';
+
+            result.push({
+              canonical: 'sub_' + idxs.map(i => files[i].id).join('_'),
+              fileIds: idxs.map(i => files[i].id),
+              code,
+              matchedLen: commonStr && commonStr.length >= N ? commonStr.length : 0,
+              recognized: Boolean(commonStr && commonStr.length >= N),
+              usb,
+              pikpak,
+              status,
+              isInternalDup,
+              totalFiles: usb.length + pikpak.length
+            });
+          }
+          return result;
+        }
+
         const map = new Map();
         for (const f of files) {
           if (!f.canonical) continue;
           if (!map.has(f.canonical)) {
             map.set(f.canonical, {
               canonical: f.canonical,
+              fileIds: [],
               code: f.code,
+              matchedLen: 0,
               recognized: f.recognized,
               usb: [],
               pikpak: []
             });
           }
           const g = map.get(f.canonical);
+          g.fileIds.push(f.id);
           if (f.source === 'usb') g.usb.push(f);
           else g.pikpak.push(f);
         }
@@ -764,7 +940,7 @@
                 </div>
               `).join('');
 
-          const displayCode = g.code.slice(0, 10);
+          const displayCode = (matchMode === 'prefix_n' || matchMode === 'substring_n') ? g.code : g.code.slice(0, 10);
           return `
             <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition align-top">
               <td class="py-3 px-4 whitespace-nowrap">
@@ -774,13 +950,13 @@
                     <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                   </button>
                 </div>
-                ${!g.recognized ? '<span class="text-[10px] text-slate-400">파일명 기준 추출</span>' : ''}
+                ${g.matchedLen ? `<span class="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium">공통 ${g.matchedLen}자 일치</span>` : (!g.recognized ? '<span class="text-[10px] text-slate-400">파일명 기준 추출</span>' : '')}
               </td>
               <td class="py-3 px-3 whitespace-nowrap">${badgeHtml}</td>
               <td class="py-3 px-3 max-w-xs">${usbHtml}</td>
               <td class="py-3 px-3 max-w-xs">${pikpakHtml}</td>
               <td class="py-3 px-4 text-right whitespace-nowrap">
-                <button type="button" data-action="delete-group" data-canonical="${escapeHtml(g.canonical)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition" title="목록에서 제외">
+                <button type="button" data-action="delete-group" data-file-ids="${escapeHtml((g.fileIds || []).join(','))}" data-canonical="${escapeHtml(g.canonical)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition" title="목록에서 제외">
                   <i data-lucide="trash-2" class="w-4 h-4"></i>
                 </button>
               </td>
@@ -1050,13 +1226,43 @@
 
       document.getElementById('searchQuery').addEventListener('input', () => renderTable(buildGroups()));
       document.getElementById('sortBy').addEventListener('change', () => renderTable(buildGroups()));
+      function syncPrefixControlsUI() {
+        const bar = document.getElementById('prefixControlBar');
+        const showLenBar = matchMode === 'substring_n' || matchMode === 'prefix_n';
+        bar.classList.toggle('hidden', !showLenBar);
+        document.getElementById('lenModePrefix').textContent = matchMode === 'substring_n' ? '파일명 전체 중' : '파일명 앞';
+        document.getElementById('lenModeSuffix').textContent = matchMode === 'substring_n' ? '글자 이상 공통 일치' : '글자 일치';
+        document.getElementById('prefixLenLabel').textContent = String(prefixLen);
+        document.getElementById('prefixLenSlider').value = String(prefixLen);
+        document.getElementById('chkIgnoreSymbols').checked = ignoreSymbols;
+        document.querySelectorAll('.prefix-preset').forEach(btn => {
+          const isMatch = Number(btn.dataset.prefixPreset) === prefixLen;
+          btn.className = isMatch
+            ? 'prefix-preset px-2 py-1 text-[11px] font-semibold rounded-md border border-indigo-500 bg-indigo-600 text-white transition'
+            : 'prefix-preset px-2 py-1 text-[11px] font-semibold rounded-md border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-500 transition';
+        });
+      }
+
+      function applyPrefixLength(nextLen) {
+        const clamped = Math.max(3, Math.min(40, Number(nextLen) || 10));
+        prefixLen = clamped;
+        saveStorage(PREFIX_LEN_KEY, prefixLen);
+        syncPrefixControlsUI();
+        files = files.map(f => enrichEntry(f));
+        persist();
+        renderAll();
+      }
+
       document.getElementById('matchMode').addEventListener('change', (e) => {
         matchMode = e.target.value;
         saveStorage(MATCH_MODE_KEY, matchMode);
+        syncPrefixControlsUI();
         files = files.map(f => enrichEntry(f));
         persist();
         renderAll();
         const modeNames = {
+          substring_n: `파일명 전체 중 ${prefixLen}글자 이상 공통 일치 모드로 재분류했습니다.`,
+          prefix_n: `파일명 앞 ${prefixLen}글자 일치 모드로 재분류했습니다.`,
           series_safe: '품번+회차 구분 모드로 재분류했습니다.',
           strict_name: '전체 파일명(숫자 엄격) 모드로 재분류했습니다.',
           code_only: '대표 품번만(느슨) 모드로 재분류했습니다.'
@@ -1064,9 +1270,26 @@
         showToast(modeNames[matchMode] || '재분류 완료', 'info');
       });
 
+      document.getElementById('prefixLenSlider').addEventListener('input', (e) => {
+        applyPrefixLength(e.target.value);
+      });
+      document.getElementById('btnPrefixDec').addEventListener('click', () => applyPrefixLength(prefixLen - 1));
+      document.getElementById('btnPrefixInc').addEventListener('click', () => applyPrefixLength(prefixLen + 1));
+      document.getElementById('prefixPresets').addEventListener('click', (e) => {
+        const btn = e.target.closest('.prefix-preset');
+        if (btn) applyPrefixLength(btn.dataset.prefixPreset);
+      });
+      document.getElementById('chkIgnoreSymbols').addEventListener('change', (e) => {
+        ignoreSymbols = e.target.checked;
+        saveStorage(IGNORE_SYM_KEY, ignoreSymbols);
+        files = files.map(f => enrichEntry(f));
+        persist();
+        renderAll();
+      });
+
       // Copy PikPak-only (new downloadable) codes
       document.getElementById('btnCopyPikpakNew').addEventListener('click', () => {
-        const newOnly = buildGroups().filter(g => g.status === 'pikpak_only').map(g => g.code.slice(0, 10));
+        const newOnly = buildGroups().filter(g => g.status === 'pikpak_only').map(g => matchMode === 'prefix_n' ? g.code : g.code.slice(0, 10));
         if (newOnly.length === 0) {
           showToast('PikPak에만 있는 신규 품번이 없습니다.', 'warning');
           return;
@@ -1082,8 +1305,13 @@
         if (action === 'copy') {
           copyText(btn.dataset.code);
         } else if (action === 'delete-group') {
-          const canon = btn.dataset.canonical;
-          files = files.filter(f => f.canonical !== canon);
+          const idSet = new Set((btn.dataset.fileIds || '').split(',').filter(Boolean));
+          if (idSet.size > 0) {
+            files = files.filter(f => !idSet.has(f.id));
+          } else {
+            const canon = btn.dataset.canonical;
+            files = files.filter(f => f.canonical !== canon);
+          }
           persist();
           renderAll();
           showToast('해당 품번 항목을 목록에서 제외했습니다.', 'info');
@@ -1149,7 +1377,7 @@
         const header = ['품번', '대조결과', 'USB파일수', 'PikPak파일수', 'USB파일목록', 'PikPak파일목록'];
         const labelMap = { both: '양쪽중복(다운금지)', pikpak_only: '신규(PikPak전용)', usb_only: 'USB보관중' };
         const rows = groups.map(g => [
-          g.code.slice(0, 10),
+          matchMode === 'prefix_n' ? g.code : g.code.slice(0, 10),
           labelMap[g.status],
           g.usb.length,
           g.pikpak.length,
@@ -1223,11 +1451,14 @@
       // Init
       const savedTheme = loadStorage(THEME_KEY, 'light');
       if (savedTheme === 'dark') document.documentElement.classList.add('dark');
-      const savedMode = loadStorage(MATCH_MODE_KEY, 'series_safe');
-      if (['series_safe', 'strict_name', 'code_only'].includes(savedMode)) {
+      const savedMode = loadStorage(MATCH_MODE_KEY, 'substring_n');
+      if (['substring_n', 'prefix_n', 'series_safe', 'strict_name', 'code_only'].includes(savedMode)) {
         matchMode = savedMode;
         document.getElementById('matchMode').value = matchMode;
       }
+      prefixLen = Math.max(3, Math.min(40, Number(loadStorage(PREFIX_LEN_KEY, 8)) || 8));
+      ignoreSymbols = Boolean(loadStorage(IGNORE_SYM_KEY, true));
+      syncPrefixControlsUI();
 
       const saved = loadStorage(STORAGE_KEY, null);
       if (Array.isArray(saved)) {
